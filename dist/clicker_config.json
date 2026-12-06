@@ -1,0 +1,6 @@
+{
+  "lkm_delay": "10",
+  "pcm_delay": "10",
+  "hotkey_display": "F6",
+  "hotkey_pynput": "<f6>"
+}

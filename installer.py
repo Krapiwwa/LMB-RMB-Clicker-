@@ -16,6 +16,8 @@ from tkinter import filedialog, messagebox, ttk
 
 
 APP_NAME = "LCM / PCM Clicker"
+# Имя для папок/ярлыков: "/" в Windows — разделитель пути
+SAFE_NAME = "LCM PCM Clicker"
 APP_EXE = "LCM_PCM_Clicker.exe"
 DEFAULT_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "LCM_PCM_Clicker"
 CREATE_NO_WINDOW = 0x08000000
@@ -35,14 +37,20 @@ def get_desktop_dir() -> Path:
     return Path.home() / "Desktop"
 
 
+def _ps_quote(value: str) -> str:
+    """Экранирование строки для одинарных кавычек PowerShell."""
+    return "'" + value.replace("'", "''") + "'"
+
+
 def create_shortcut(target: Path, shortcut_path: Path, working_dir: Path) -> None:
     """Создаёт .lnk через PowerShell (без доп. зависимостей)."""
+    shortcut_path.parent.mkdir(parents=True, exist_ok=True)
     ps = (
         "$ws = New-Object -ComObject WScript.Shell; "
-        f"$s = $ws.CreateShortcut('{shortcut_path}'); "
-        f"$s.TargetPath = '{target}'; "
-        f"$s.WorkingDirectory = '{working_dir}'; "
-        f"$s.Description = '{APP_NAME}'; "
+        f"$s = $ws.CreateShortcut({_ps_quote(str(shortcut_path))}); "
+        f"$s.TargetPath = {_ps_quote(str(target))}; "
+        f"$s.WorkingDirectory = {_ps_quote(str(working_dir))}; "
+        f"$s.Description = {_ps_quote(APP_NAME)}; "
         "$s.Save()"
     )
     subprocess.run(
@@ -219,21 +227,26 @@ class InstallerApp:
             shutil.copy2(src, dest_exe)
             self._installed_exe = dest_exe
 
-            # Ярлык в меню Пуск (удобно на другом ПК)
-            start_menu = (
-                Path(os.environ["APPDATA"])
-                / "Microsoft"
-                / "Windows"
-                / "Start Menu"
-                / "Programs"
-                / APP_NAME
-            )
-            start_menu.mkdir(parents=True, exist_ok=True)
-            create_shortcut(
-                dest_exe,
-                start_menu / f"{APP_NAME}.lnk",
-                dest_dir,
-            )
+            # Ярлык в меню Пуск (имя без "/" — иначе WinError 3)
+            self.status_label.config(text="Создание ярлыков…")
+            self.root.update_idletasks()
+            try:
+                start_menu = (
+                    Path(os.environ["APPDATA"])
+                    / "Microsoft"
+                    / "Windows"
+                    / "Start Menu"
+                    / "Programs"
+                    / SAFE_NAME
+                )
+                create_shortcut(
+                    dest_exe,
+                    start_menu / f"{SAFE_NAME}.lnk",
+                    dest_dir,
+                )
+            except Exception:
+                # Программа уже скопирована — ярлык не должен ломать установку
+                pass
 
             self.progress.stop()
             self._show_step(3)
@@ -266,7 +279,7 @@ class InstallerApp:
                 desktop = get_desktop_dir()
                 create_shortcut(
                     self._installed_exe,
-                    desktop / f"{APP_NAME}.lnk",
+                    desktop / f"{SAFE_NAME}.lnk",
                     self._installed_exe.parent,
                 )
             except Exception as exc:
